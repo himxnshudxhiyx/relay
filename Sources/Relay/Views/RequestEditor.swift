@@ -18,8 +18,9 @@ struct RequestEditor: View {
                 UnderlineTabs(items: tabItems(draft), selection: section)
                 Spacer()
             }
-            .padding(.horizontal, 20)
-            Divider()
+            .padding(.horizontal, 18)
+            .background(Theme.surface)
+            Rectangle().fill(Theme.line).frame(height: 1)
             Group {
                 switch section.wrappedValue {
                 case .params:  ParamsSection(tabID: tab.id)
@@ -30,6 +31,7 @@ struct RequestEditor: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .frame(height: contentHeight)
+            .animation(Motion.quick, value: section.wrappedValue)
         }
         .background(Theme.canvas)
     }
@@ -72,10 +74,10 @@ extension BodyMode {
 extension Theme {
     static func variableNSColor(_ source: VariableScope.Source) -> NSColor {
         switch source {
-        case .environment: return .dynamic(light: 0x0F8A55, dark: 0x5BD69B)
-        case .collection:  return .dynamic(light: 0x1F6FD1, dark: 0x62B3F5)
-        case .dynamic:     return .dynamic(light: 0x7B4FE0, dark: 0xB79CF7)
-        case .missing:     return .dynamic(light: 0xD33A2F, dark: 0xF2675F)
+        case .environment: return .themed(\.green)
+        case .collection:  return .themed(\.accent)
+        case .dynamic:     return .themed(\.purple)
+        case .missing:     return .themed(\.red)
         }
     }
 }
@@ -305,8 +307,6 @@ private struct BodyEditor: View {
                 Group {
                     if mode == .json {
                         JSONStatus(text: request.body.raw)
-                        Button("Beautify") { beautify(request.body.raw, xml: false) }
-                            .buttonStyle(SecondaryButtonStyle(height: 28))
                     } else if mode == .xml {
                         Button("Beautify") { beautify(request.body.raw, xml: true) }
                             .buttonStyle(SecondaryButtonStyle(height: 28))
@@ -314,8 +314,10 @@ private struct BodyEditor: View {
                 }
                 .fixedSize()
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Theme.surface)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
             switch mode {
             case .none:
@@ -326,11 +328,8 @@ private struct BodyEditor: View {
                 CodeEditor(text: ws.binding(tabID, \.body.raw),
                            language: mode == .json ? .json : (mode == .xml ? .xml : .plain),
                            variableColor: { Theme.variableNSColor(scope.source(of: $0)) })
+                    .padding(.top, 8)
                     .background(Theme.editor)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
             case .form:
                 KeyValueSection(caption: "Sent as application/x-www-form-urlencoded.",
                                 rows: ws.binding(tabID, \.body.form), keyPlaceholder: "Field")
@@ -341,6 +340,7 @@ private struct BodyEditor: View {
                 FileBodyPicker(path: ws.binding(tabID, \.body.filePath))
             }
         }
+        .animation(Motion.quick, value: mode)
     }
 
     private func beautify(_ raw: String, xml: Bool) {
@@ -364,7 +364,7 @@ private struct ModeChip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .font(.app(12.5, selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Theme.accent : Color.secondary)
+                .foregroundStyle(selected ? Theme.accent : Theme.secondaryText)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Theme.accentSoft : (hovering ? Theme.hover : .clear)))
@@ -402,7 +402,7 @@ private struct FileBodyPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: path.isEmpty ? "doc" : "doc.fill")
-                    .foregroundStyle(path.isEmpty ? Color.secondary : Theme.accent)
+                    .foregroundStyle(path.isEmpty ? Theme.secondaryText : Theme.accent)
                 Text(path.isEmpty ? "No file chosen" : path)
                     .font(.code(12))
                     .foregroundStyle(path.isEmpty ? .secondary : .primary)

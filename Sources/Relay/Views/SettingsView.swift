@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("appearance") private var appearance = AppAppearance.system
-    @AppStorage("layout") private var layout = PaneLayout.stacked
+    @AppStorage("layout") private var layout = PaneLayout.sideBySide
     @AppStorage("timeout") private var timeout = 30.0
     @AppStorage("followRedirects") private var followRedirects = true
     @AppStorage("verifySSL") private var verifySSL = true

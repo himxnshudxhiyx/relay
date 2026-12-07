@@ -166,6 +166,9 @@ struct CodeEditor: NSViewRepresentable {
 
         func update() {
             guard let textView else { return }
+            // Colours are resolved at draw time; a theme change only needs a redraw.
+            textView.needsDisplay = true
+            gutter?.needsDisplay = true
             let editable = parent.text != nil && parent.isEditable
             if textView.isEditable != editable { textView.isEditable = editable }
             if appliedWraps != parent.wraps { applyWrapping(parent.wraps) }
@@ -229,7 +232,7 @@ struct CodeEditor: NSViewRepresentable {
             let font = NSFont.code(size)
             textView.font = font
             gutter?.textChanged()
-            textView.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor]
+            textView.typingAttributes = [.font: font, .foregroundColor: CodePalette.text]
         }
 
         func applyWrapping(_ wraps: Bool) {
@@ -263,7 +266,7 @@ struct CodeEditor: NSViewRepresentable {
 
             let attributed = NSAttributedString(string: text, attributes: [
                 .font: NSFont.code(parent.fontSize),
-                .foregroundColor: NSColor.textColor
+                .foregroundColor: CodePalette.text
             ])
             let full = NSRange(location: 0, length: storage.length)
             let selection = textView.selectedRange()
@@ -334,7 +337,7 @@ struct CodeEditor: NSViewRepresentable {
             storage.beginEditing()
             // In JSON everything that isn't a token is punctuation or whitespace,
             // so the base colour covers punctuation without a span per comma.
-            let base = language == .json && !spans.syntax.isEmpty ? CodePalette.punctuation : NSColor.textColor
+            let base = language == .json && !spans.syntax.isEmpty ? CodePalette.punctuation : CodePalette.text
             storage.addAttribute(.foregroundColor, value: base, range: full)
             storage.removeAttribute(.backgroundColor, range: full)
             for (range, kind) in spans.syntax where NSMaxRange(range) <= length {
@@ -398,17 +401,18 @@ private enum Highlighter {
 }
 
 private enum CodePalette {
-    static let key = dynamic(0x4A6600, 0xE2F59A)
-    static let string = dynamic(0x4F7A00, 0xB5E35A)
-    static let number = dynamic(0xB06A00, 0xF5C451)
-    static let literal = dynamic(0x1F6FD1, 0x62B3F5)
-    static let tag = dynamic(0x1F6FD1, 0x62B3F5)
-    static let attribute = dynamic(0x4A6600, 0xE2F59A)
-    static let value = dynamic(0x4F7A00, 0xB5E35A)
-    static let punctuation = dynamic(0x858585, 0x6E6E6E)
-    static let lineNumber = dynamic(0xBDBDBD, 0x3F3F3F)
-    static let foldedChevron = dynamic(0x4A6600, 0xC6F432)
-    static let comment = NSColor.tertiaryLabelColor
+    static let text = NSColor.themed(\.text)
+    static let key = NSColor.themed(\.accent)
+    static let string = NSColor.themed(\.green)
+    static let number = NSColor.themed(\.accent)
+    static let literal = NSColor.themed(\.accent)
+    static let tag = NSColor.themed(\.accent)
+    static let attribute = NSColor.themed(\.amber)
+    static let value = NSColor.themed(\.green)
+    static let punctuation = NSColor.themed(\.secondary)
+    static let lineNumber = NSColor.themed(\.secondary).withAlphaComponent(0.7)
+    static let foldedChevron = NSColor.themed(\.accent)
+    static let comment = NSColor.themed(\.secondary)
 
     static func color(for kind: Highlighter.Kind) -> NSColor {
         switch kind {
@@ -420,17 +424,6 @@ private enum CodePalette {
         case .attribute: return attribute
         case .value:     return value
         case .comment:   return comment
-        }
-    }
-
-    /// Resolved at draw time, so a theme switch recolours without re-highlighting.
-    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
-                           green: CGFloat((hex >> 8) & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255,
-                           alpha: 1)
         }
     }
 }
@@ -585,6 +578,15 @@ private final class CodeTextView: NSTextView {
             }
         }
         super.mouseDown(with: event)
+    }
+
+    /// Pasted JSON is formatted as it lands, once the whole body is valid.
+    /// Only on paste: typing never has the text reflow under the cursor.
+    override func paste(_ sender: Any?) {
+        super.paste(sender)
+        guard isEditable, (delegate as? CodeEditor.Coordinator)?.parent.language == .json,
+              let pretty = JSONFormat.pretty(string), pretty != string else { return }
+        insertText(pretty, replacementRange: NSRange(location: 0, length: (string as NSString).length))
     }
 
     override func insertTab(_ sender: Any?) {

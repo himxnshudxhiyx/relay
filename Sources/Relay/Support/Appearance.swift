@@ -66,22 +66,3 @@ struct AppearanceCommands: View {
             .keyboardShortcut("d", modifiers: [.command, .control])
     }
 }
-
-/// The toolbar's sun/moon menu.
-struct AppearanceMenu: View {
-    @AppStorage("appearance") private var appearance = AppAppearance.system
-
-    var body: some View {
-        Menu {
-            Picker("Appearance", selection: $appearance) {
-                ForEach(AppAppearance.allCases) { option in
-                    Label(option.title, systemImage: option.symbol).tag(option)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label("Appearance", systemImage: appearance.symbol)
-        }
-        .help("Appearance: \(appearance.title)")
-    }
-}

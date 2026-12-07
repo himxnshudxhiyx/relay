@@ -101,7 +101,7 @@ private struct EnvironmentEditor: View {
                 } label: {
                     Label(active ? "Active" : "Set Active", systemImage: active ? "checkmark.circle.fill" : "circle")
                         .labelStyle(.titleAndIcon)
-                        .foregroundStyle(active ? Theme.accent : Color.primary)
+                        .foregroundStyle(active ? Theme.accent : Theme.text)
                 }
                 .buttonStyle(SecondaryButtonStyle(height: 28))
 
@@ -450,7 +450,7 @@ struct ImportSheet: View {
         VStack(spacing: 10) {
             Image(systemName: "square.and.arrow.down.on.square")
                 .font(.system(size: 30, weight: .light))
-                .foregroundStyle(targeted ? Theme.accent : Color.secondary)
+                .foregroundStyle(targeted ? Theme.accent : Theme.secondaryText)
             Text(fileName ?? "Drop a file here")
                 .font(.app(13, .semibold))
             Text("Postman collections (v2.0 and v2.1), environments and data dumps, Relay backups, or a text file containing a cURL command.")

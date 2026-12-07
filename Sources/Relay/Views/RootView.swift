@@ -2,43 +2,40 @@ import SwiftUI
 
 struct RootView: View {
     @Bindable private var ws = Workspace.shared
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView()
+        NavigationSplitView(columnVisibility: $columns) {
+            SidebarView(toggleSidebar: toggleSidebar)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 440)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             VStack(spacing: 0) {
-                if !ws.tabs.isEmpty {
-                    TabStripView()
-                    Divider()
+                TopBar(sidebarHidden: columns == .detailOnly, toggleSidebar: toggleSidebar)
+                Rectangle().fill(Theme.line).frame(height: 1)
+                ZStack {
+                    if let id = ws.selectedTabID, ws.tab(id) != nil {
+                        // A fresh view per tab, so editors don't carry undo history or scroll position across tabs.
+                        RequestView(tabID: id).id(id)
+                            .transition(.opacity)
+                    } else {
+                        WelcomeView()
+                    }
                 }
-                if let id = ws.selectedTabID, ws.tab(id) != nil {
-                    // A fresh view per tab, so editors don't carry undo history or scroll position across tabs.
-                    RequestView(tabID: id).id(id)
-                } else {
-                    WelcomeView()
-                }
+                .animation(Motion.quick, value: ws.selectedTabID)
             }
-            // Canvas runs up under a see-through toolbar, so the top bar spans
-            // the content column only and the sidebar keeps its full height.
+            // The title bar is hidden: the top bar is the window's top edge.
+            .ignoresSafeArea(.container, edges: .top)
             .background(Theme.canvas.ignoresSafeArea())
-            .toolbarBackground(.hidden, for: .windowToolbar)
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    VariablesButton()
-                    EnvironmentMenu()
-                    LayoutButton()
-                    AppearanceMenu()
-                }
-            }
         }
         .font(.app(13))
         .tint(Theme.accent)
+        .foregroundStyle(Theme.text, Theme.secondaryText, Theme.secondaryText.opacity(0.7))
         .sheet(item: $ws.sheet) { sheet in
             sheetView(sheet)
                 .font(.app(13))
                 .tint(Theme.accent)
+                .foregroundStyle(Theme.text, Theme.secondaryText, Theme.secondaryText.opacity(0.7))
         }
         .overlay(alignment: .bottom) {
             if let toast = ws.toast {
@@ -57,6 +54,10 @@ struct RootView: View {
         .animation(.spring(duration: 0.28), value: ws.toast)
     }
 
+    private func toggleSidebar() {
+        withAnimation(Motion.panel) { columns = columns == .detailOnly ? .all : .detailOnly }
+    }
+
     @ViewBuilder
     private func sheetView(_ sheet: ActiveSheet) -> some View {
         switch sheet {
@@ -69,128 +70,68 @@ struct RootView: View {
     }
 }
 
-// MARK: - Toolbar
+// MARK: - Top bar
 
-private struct EnvironmentMenu: View {
-    @Bindable private var ws = Workspace.shared
+/// Tabs on the left, environment and settings on the right, in the row the
+/// title bar used to take. Its empty space drags the window.
+private struct TopBar: View {
+    let sidebarHidden: Bool
+    let toggleSidebar: () -> Void
 
     var body: some View {
-        Menu {
-            Picker("Environment", selection: $ws.activeEnvironmentID) {
-                Text("No Environment").tag(UUID?.none)
-                ForEach(ws.environments) { environment in
-                    Text(environment.name).tag(UUID?.some(environment.id))
-                }
+        HStack(spacing: 8) {
+            if sidebarHidden {
+                // Room for the traffic lights.
+                Color.clear.frame(width: 64, height: 1)
+                IconButton(symbol: "sidebar.left", help: "Show Sidebar", size: 13, action: toggleSidebar)
             }
-            .pickerStyle(.inline)
-            Divider()
-            Button("Manage Environments…") { ws.sheet = .environments(selected: ws.activeEnvironmentID) }
-        } label: {
-            Label(ws.activeEnvironment?.name ?? "No Environment", systemImage: "square.stack.3d.up")
-                .labelStyle(.titleAndIcon)
+            TabStripView()
+            Spacer(minLength: 8)
+            EnvironmentPill()
+            SettingsButton()
         }
-        .help("Active environment: variables like {{baseUrl}} come from here")
+        .padding(.leading, 14)
+        .padding(.trailing, 12)
+        .frame(height: TopBar.height)
+        .background(WindowDragArea())
+        .background(Theme.canvas)
     }
+
+    static let height: CGFloat = 52
 }
 
-private struct LayoutButton: View {
-    @AppStorage("layout") private var layout = PaneLayout.stacked
+/// Empty window space that drags the window, and on double-click does what
+/// System Settings › Desktop & Dock says a title bar double-click does.
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ view: NSView, context: Context) {}
 
-    var body: some View {
-        Button {
-            layout = layout == .stacked ? .sideBySide : .stacked
-        } label: {
-            Label("Layout", systemImage: layout == .stacked ? "rectangle.split.2x1" : "rectangle.split.1x2")
+    final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+
+        /// An empty toolbar makes the title bar as tall as the top bar, which
+        /// centres the traffic lights on it.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window.toolbar == nil else { return }
+            let toolbar = NSToolbar(identifier: "relay.titlebar")
+            toolbar.showsBaselineSeparator = false
+            window.toolbar = toolbar
+            window.toolbarStyle = .unified
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
         }
-        .help(layout == .stacked ? "Show the response beside the request (⌘\\)" : "Show the response below the request (⌘\\)")
-    }
-}
 
-private struct VariablesButton: View {
-    @State private var open = false
-
-    var body: some View {
-        Button { open.toggle() } label: {
-            Label("Variables", systemImage: "eye")
-        }
-        .help("Quick look at the variables in use")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VariablesPopover(close: { open = false })
-                .frame(width: 480, height: 400)
-                .font(.app(13))
-                .tint(Theme.accent)
-        }
-    }
-}
-
-private struct VariablesPopover: View {
-    let close: () -> Void
-    private let ws = Workspace.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let environment = ws.activeEnvironment {
-                HStack {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("ENVIRONMENT").font(.app(10, .semibold)).foregroundStyle(.tertiary)
-                        Text(environment.name).font(.app(14, .semibold))
-                    }
-                    Spacer()
-                    Button("Edit All…") {
-                        close()
-                        ws.sheet = .environments(selected: environment.id)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(height: 26))
-                }
-                .padding(12)
-                ScrollView {
-                    KeyValueTable(
-                        rows: Binding(
-                            get: { ws.activeEnvironment?.variables ?? [] },
-                            set: { rows in ws.updateEnvironment(environment.id) { $0.variables = rows } }
-                        ),
-                        keyPlaceholder: "Variable", valuePlaceholder: "Value", allowsSecrets: true
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            if event.clickCount == 2 {
+                switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                case "Minimize": window.miniaturize(nil)
+                case "None":     break
+                default:         window.zoom(nil)
                 }
             } else {
-                EmptyState(symbol: "square.stack.3d.up", title: "No active environment",
-                           message: "Pick one from the environment menu in the toolbar, or create one.") {
-                    Button("Manage Environments…") {
-                        close()
-                        ws.sheet = .environments(selected: nil)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(height: 28))
-                }
-            }
-
-            if let tab = ws.selectedTab, let collection = ws.collection(tab.collectionID), !collection.variables.isEmpty {
-                Divider()
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("COLLECTION · \(collection.name)").font(.app(10, .semibold)).foregroundStyle(.tertiary)
-                        Spacer()
-                        Button("Edit…") {
-                            close()
-                            ws.sheet = .collectionSettings(collection.id)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.app(11.5, .medium))
-                        .foregroundStyle(Theme.accent)
-                    }
-                    ForEach(collection.variables.filter { !$0.isBlank }) { variable in
-                        HStack(spacing: 8) {
-                            Text(variable.key).font(.code(11.5, .semibold)).foregroundStyle(Theme.blue)
-                            Text(variable.isSecret ? "••••••" : variable.value)
-                                .font(.code(11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        .opacity(variable.enabled ? 1 : 0.5)
-                    }
-                }
-                .padding(12)
+                window.performDrag(with: event)
             }
         }
     }

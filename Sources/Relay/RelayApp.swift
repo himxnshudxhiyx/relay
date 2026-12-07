@@ -12,6 +12,8 @@ struct RelayApp: App {
                 .themed()
         }
         .defaultSize(width: 1340, height: 860)
+        // Tabs, environment and settings live where the title bar was.
+        .windowStyle(.hiddenTitleBar)
         .commands { RelayCommands() }
 
         Settings {
@@ -84,8 +86,6 @@ struct RelayCommands: Commands {
             Button("Manage Environments…") { ws.sheet = .environments(selected: ws.activeEnvironmentID) }
                 .keyboardShortcut("e")
             Divider()
-            Button("No Environment") { ws.activeEnvironmentID = nil }
-                .keyboardShortcut("0", modifiers: [.command, .control])
             ForEach(Array(ws.environments.prefix(9).enumerated()), id: \.element.id) { index, environment in
                 Button((ws.activeEnvironmentID == environment.id ? "✓ " : "") + environment.name) {
                     ws.activeEnvironmentID = environment.id
@@ -116,17 +116,24 @@ struct RelayCommands: Commands {
 }
 
 private struct LayoutCommand: View {
-    @AppStorage("layout") private var layout = PaneLayout.stacked
+    @AppStorage("layout") private var layout = PaneLayout.sideBySide
 
     var body: some View {
         Button(layout == .stacked ? "Show Response Beside Request" : "Show Response Below Request") {
-            layout = layout == .stacked ? .sideBySide : .stacked
+            withAnimation(Motion.panel) { layout = layout == .stacked ? .sideBySide : .stacked }
         }
         .keyboardShortcut("\\")
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        DevSnapshot.run()
+        #endif
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { Workspace.shared.flush() }
     }

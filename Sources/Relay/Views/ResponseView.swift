@@ -98,6 +98,7 @@ private struct ResponseContent: View {
             get: { ws.responseSections[tabID] ?? .body },
             set: { ws.responseSections[tabID] = $0 }
         )
+        let copyInBodyRow = section.wrappedValue == .body && [.json, .xml, .html, .text].contains(result.kind)
         VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 10) {
                 UnderlineTabs(items: [
@@ -107,14 +108,14 @@ private struct ResponseContent: View {
                 ], selection: section)
                 Spacer(minLength: 8)
                 ViewThatFits(in: .horizontal) {
-                    summary(compact: false)
-                    summary(compact: true)
+                    summary(compact: false, copy: !copyInBodyRow)
+                    summary(compact: true, copy: !copyInBodyRow)
                 }
                 .padding(.bottom, 7)
             }
-            .padding(.horizontal, 20)
-            .background(Theme.chrome)
-            Divider()
+            .padding(.horizontal, 18)
+            .background(Theme.surface)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
             switch section.wrappedValue {
             case .body:    bodyView
@@ -122,9 +123,10 @@ private struct ResponseContent: View {
             case .request: SentRequestView(result: result)
             }
         }
+        .animation(Motion.quick, value: section.wrappedValue)
     }
 
-    private func summary(compact: Bool) -> some View {
+    private func summary(compact: Bool, copy: Bool) -> some View {
         HStack(spacing: 12) {
             StatusPill(code: result.status)
             if !compact {
@@ -133,8 +135,10 @@ private struct ResponseContent: View {
                 metric(Format.bytes(result.body.count))
                     .help("Response body size")
             }
-            Rectangle().fill(Theme.line).frame(width: 1, height: 16)
-            CopyMenu(tabID: tabID, result: result)
+            if copy {
+                Rectangle().fill(Theme.line).frame(width: 1, height: 16)
+                CopyMenu(tabID: tabID, result: result)
+            }
         }
         .fixedSize()
     }
@@ -181,9 +185,12 @@ private struct ResponseContent: View {
                         }
                         IconButton(symbol: "square.and.arrow.down", help: "Save response to a file") { saveBody() }
                     }
+                    CopyMenu(tabID: tabID, result: result)
                 }
-                .padding(.horizontal, 20)
-                .frame(height: 42)
+                .padding(.horizontal, 12)
+                .frame(height: 46)
+                .background(Theme.surface)
+                Rectangle().fill(Theme.line).frame(height: 1)
                 if mode.wrappedValue == .preview {
                     FilePreview(files: result.files, fallbackName: fileName)
                 } else {
@@ -252,9 +259,9 @@ private struct CopyMenu: View {
                 Text("Copy with cURL")
                     .font(.app(12.5, .semibold))
                     .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 6)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.accentSoft : .clear))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Theme.accentSoft.opacity(hovering ? 1 : 0.75)))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

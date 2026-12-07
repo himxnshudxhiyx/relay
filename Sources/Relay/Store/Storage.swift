@@ -17,9 +17,15 @@ struct SessionFile: Codable {
 }
 
 enum Storage {
-    static let folder: URL = FileManager.default
-        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Relay", isDirectory: true)
+    static let folder: URL = {
+        #if DEBUG
+        // Snapshot runs point this at a copy, so they never touch real data.
+        if let dir = ProcessInfo.processInfo.environment["RELAY_DATA"] { return URL(fileURLWithPath: dir, isDirectory: true) }
+        #endif
+        return FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Relay", isDirectory: true)
+    }()
 
     static let workspaceURL = folder.appendingPathComponent("workspace.json")
     static let sessionURL = folder.appendingPathComponent("session.json")

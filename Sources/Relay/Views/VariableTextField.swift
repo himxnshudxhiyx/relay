@@ -31,6 +31,7 @@ struct VariableTextField: NSViewRepresentable {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .code(fontSize)
+        field.textColor = .themed(\.text)
         field.lineBreakMode = .byTruncatingTail
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true

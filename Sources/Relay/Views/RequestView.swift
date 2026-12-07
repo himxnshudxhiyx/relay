@@ -4,7 +4,7 @@ import SwiftUI
 struct RequestView: View {
     let tabID: UUID
     private let ws = Workspace.shared
-    @AppStorage("layout") private var layout = PaneLayout.stacked
+    @AppStorage("layout") private var layout = PaneLayout.sideBySide
     /// The editor height you dragged to; 0 means the default.
     @AppStorage("editorHeight") private var editorHeight = 0.0
     /// The editor's share of the width beside the response; 0 means half.
@@ -19,7 +19,6 @@ struct RequestView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
                 VariableHints(tab: tab)
-                Divider()
                 if layout == .sideBySide {
                     // An HSplitView here left the editor short of its pane and
                     // clipped the response, so the divider is our own, as below.
@@ -29,6 +28,7 @@ struct RequestView: View {
                         let width = min(max(geo.size.width * (editorWidth > 0 ? editorWidth : 0.5), minWidth), maxWidth)
                         HStack(spacing: 0) {
                             RequestEditor(tab: tab)
+                                .card()
                                 .frame(width: width)
                                 .frame(maxHeight: .infinity)
                             ResizeHandle(
@@ -42,9 +42,13 @@ struct RequestView: View {
                                 onReset: { editorWidth = 0 }
                             )
                             ResponsePanel(tabID: tabID)
+                                .card()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+                    .padding(.bottom, 20)
                 } else {
                     // Editor pinned under the URL bar, response takes the rest. A
                     // VSplitView here re-split itself on every response and
@@ -55,6 +59,7 @@ struct RequestView: View {
                         let height = min(max(editorHeight > 0 ? editorHeight : defaultEditorHeight, 100), maxHeight)
                         VStack(spacing: 0) {
                             RequestEditor(tab: tab, contentHeight: height)
+                                .card()
                             ResizeHandle(
                                 axis: .vertical,
                                 onDrag: { dy in
@@ -66,9 +71,13 @@ struct RequestView: View {
                                 onReset: { editorHeight = 0 }
                             )
                             ResponsePanel(tabID: tabID)
+                                .card()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+                    .padding(.bottom, 20)
                 }
             }
         }
@@ -89,11 +98,10 @@ private struct ResizeHandle: View {
     let onReset: () -> Void
 
     var body: some View {
-        // A 7pt grab strip around a hairline.
+        // The gap between the two cards is the grab strip.
         Color.clear
-            .frame(width: axis == .horizontal ? 7 : nil, height: axis == .vertical ? 7 : nil)
+            .frame(width: axis == .horizontal ? 14 : nil, height: axis == .vertical ? 14 : nil)
             .frame(maxWidth: axis == .vertical ? .infinity : nil, maxHeight: axis == .horizontal ? .infinity : nil)
-            .overlay(Divider())
             .contentShape(Rectangle())
             .onHover { inside in
                 if inside { (axis == .vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() } else { NSCursor.pop() }

@@ -25,29 +25,43 @@ extension Color {
 }
 
 enum Theme {
-    // Carbon + lime. `accent` is for text and underlines (darkened in light
-    // mode to stay readable); `accentFill` is the bright lime behind dark text.
-    static let accent     = Color.dynamic(light: 0x4A6600, dark: 0xC6F432)
-    static let accentFill = Color.dynamic(light: 0xC6F432, dark: 0xC6F432)
-    static let onAccent   = Color.dynamic(light: 0x0B0B0B, dark: 0x0B0B0B)
-    static let accentSoft = Color.dynamic(light: 0xEDF8C6, dark: 0x1F2709)
+    /// A palette colour. Reading the store here, inside a view's body, is what
+    /// makes the view redraw when the theme pick changes.
+    private static func color(_ key: KeyPath<Palette, UInt32>) -> Color {
+        let store = ThemeStore.shared
+        _ = (store.light, store.dark)
+        return Color(nsColor: .themed(key))
+    }
 
-    static let canvas   = Color.dynamic(light: 0xFFFFFF, dark: 0x0B0B0B)
-    static let panel    = canvas
-    static let chrome   = Color.dynamic(light: 0xF5F5F4, dark: 0x070707)
-    static let field    = Color.dynamic(light: 0xFAFAFA, dark: 0x131313)
-    static let editor   = Color.dynamic(light: 0xFCFCFC, dark: 0x0F0F0F)
-    static let selected = Color.dynamic(light: 0xEBEBEA, dark: 0x1C1C1C)
-    static let line     = Color.dynamic(light: 0xE6E6E4, dark: 0x222222)
-    static let hover    = Color.primary.opacity(0.05)
+    // `accent` is for text, underlines and fills; `onAccent` is text on a fill.
+    static var accent: Color     { color(\.accent) }
+    static var accentFill: Color { color(\.accent) }
+    static var onAccent: Color   { color(\.onAccent) }
+    static var accentSoft: Color { color(\.accentSoft) }
 
-    static let green   = Color.dynamic(light: 0x0F8A55, dark: 0x5BD69B)
-    static let amber   = Color.dynamic(light: 0xA86F00, dark: 0xF5C451)
-    static let blue    = Color.dynamic(light: 0x1F6FD1, dark: 0x62B3F5)
-    static let purple  = Color.dynamic(light: 0x7B4FE0, dark: 0xB79CF7)
-    static let red     = Color.dynamic(light: 0xD33A2F, dark: 0xF2675F)
-    static let teal    = Color.dynamic(light: 0x0F766E, dark: 0x2DD4BF)
-    static let pink    = Color.dynamic(light: 0xBE185D, dark: 0xF472B6)
+    static var canvas: Color   { color(\.canvas) }
+    static var panel: Color    { color(\.canvas) }
+    static var editor: Color   { color(\.canvas) }
+    /// Card headers, inputs, buttons, the open tab: one step up from the canvas.
+    static var surface: Color  { color(\.surface) }
+    static var chrome: Color   { color(\.surface) }
+    static var field: Color    { color(\.surface) }
+    static var selected: Color { color(\.surface) }
+    /// The recessed groove behind segmented controls.
+    static var track: Color    { color(\.track) }
+    static var sidebar: Color  { color(\.sidebar) }
+    static var line: Color     { color(\.line) }
+    static var text: Color     { color(\.text) }
+    static var secondaryText: Color { color(\.secondary) }
+    static let hover = Color.primary.opacity(0.06)
+
+    static var green: Color  { color(\.green) }
+    static var amber: Color  { color(\.amber) }
+    static var blue: Color   { color(\.blue) }
+    static var purple: Color { color(\.purple) }
+    static var red: Color    { color(\.red) }
+    static var teal: Color   { color(\.accent) }
+    static var pink: Color   { color(\.purple) }
 
     static func method(_ method: String) -> Color {
         switch method.uppercased() {
@@ -75,9 +89,17 @@ enum Theme {
     static func variable(_ source: VariableScope.Source) -> Color {
         switch source {
         case .environment: return green
-        case .collection:  return blue
+        case .collection:  return accent
         case .dynamic:     return purple
         case .missing:     return red
         }
     }
+}
+
+/// The app's two animation speeds, so every transition feels the same.
+enum Motion {
+    /// Switching what fills a pane: tabs, sections, body modes.
+    static let quick = Animation.easeOut(duration: 0.16)
+    /// Something moving or growing: folders opening, the response pane moving.
+    static let panel = Animation.snappy(duration: 0.24)
 }

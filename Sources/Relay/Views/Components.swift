@@ -59,7 +59,7 @@ struct UnderlineTabs<ID: Hashable>: View {
                         HStack(spacing: 5) {
                             Text(item.title)
                                 .font(.app(13, selected ? .semibold : .regular))
-                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                                .foregroundStyle(selected ? Theme.text : Theme.secondaryText)
                                 .lineLimit(1)
                                 .fixedSize()
                             if let badge = item.badge {
@@ -69,10 +69,10 @@ struct UnderlineTabs<ID: Hashable>: View {
                                     .lineLimit(1)
                                     .fixedSize()
                                     .font(.code(10, .semibold))
-                                    .foregroundStyle(selected ? Theme.accent : Color.secondary)
+                                    .foregroundStyle(selected ? Theme.accent : Theme.secondaryText)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
-                                    .background(RoundedRectangle(cornerRadius: 4).fill(selected ? Theme.accentSoft : Theme.selected))
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(selected ? Theme.accentSoft : Theme.track))
                             }
                         }
                         // One underline that slides between tabs.
@@ -317,7 +317,7 @@ struct PillPicker<ID: Hashable>: View {
                 Button { selection = option.id } label: {
                     Text(option.title)
                         .font(.app(fontSize, selected ? .medium : .regular))
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .foregroundStyle(selected ? Theme.text : Theme.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)
@@ -325,7 +325,8 @@ struct PillPicker<ID: Hashable>: View {
                         .frame(height: height)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: height / 4).fill(Theme.selected)
+                                RoundedRectangle(cornerRadius: height / 4).fill(Theme.surface)
+                                    .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
@@ -334,10 +335,19 @@ struct PillPicker<ID: Hashable>: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.field))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Theme.track))
         .fixedSize(horizontal: false, vertical: true)
         .animation(.snappy(duration: 0.22), value: selection)
+    }
+}
+
+extension View {
+    /// A rounded, hairline-bordered panel on the canvas: the request editor and the response.
+    func card() -> some View {
+        self
+            .background(Theme.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
     }
 }

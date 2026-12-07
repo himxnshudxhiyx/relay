@@ -7,22 +7,24 @@ struct TabStripView: View {
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
+                    HStack(spacing: 4) {
                         ForEach(ws.tabs) { tab in
                             TabChip(tab: tab).id(tab.id)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
                         }
+                        IconButton(symbol: "plus", help: "New Request (⌘T)", size: 13) { ws.newTab() }
+                            .padding(.leading, 4)
                     }
+                    .padding(.vertical, 4)
+                    .animation(Motion.panel, value: ws.tabs.map(\.id))
                 }
                 .onChange(of: ws.selectedTabID) { _, id in
                     guard let id else { return }
                     withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
                 }
             }
-            IconButton(symbol: "plus", help: "New Request (⌘T)") { ws.newTab() }
-                .padding(.horizontal, 6)
         }
-        .frame(height: 40)
-        .background(Theme.chrome)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -39,11 +41,12 @@ private struct TabChip: View {
             MethodBadge(method: tab.draft.method, size: 10.5)
             Text(tab.draft.name)
                 .font(.app(12.5, selected ? .medium : .regular))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .foregroundStyle(selected ? Theme.text : Theme.secondaryText)
                 .opacity(tab.isPreview ? 0.8 : 1)
                 .lineLimit(1)
                 // URL-like names share a host; keep the end of the path visible.
                 .truncationMode(.middle)
+                .frame(maxWidth: 190)
             ZStack {
                 if loading {
                     ProgressView().controlSize(.mini)
@@ -58,22 +61,18 @@ private struct TabChip: View {
                     .buttonStyle(.plain)
                     .help("Close Tab (⌘W)")
                 } else if tab.isDirty {
-                    Circle().fill(Color.secondary).frame(width: 6, height: 6)
+                    Circle().fill(Theme.secondaryText).frame(width: 6, height: 6)
                 }
             }
             .frame(width: 16, height: 16)
         }
         .padding(.leading, 12)
-        .padding(.trailing, 7)
-        .frame(height: 40)
-        .frame(maxWidth: 230)
-        .background(selected ? Theme.canvas : (hovering ? Theme.hover : .clear))
-        .overlay(alignment: .top) {
-            Rectangle().fill(selected ? Theme.accent : .clear).frame(height: 2)
-        }
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(Theme.line).frame(width: 1)
-        }
+        .padding(.trailing, 8)
+        .frame(height: 32)
+        .fixedSize()
+        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Theme.surface : (hovering ? Theme.hover : .clear)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Theme.line : .clear))
+        .animation(Motion.quick, value: selected)
         .contentShape(Rectangle())
         .onTapGesture { ws.selectedTabID = tab.id }
         .onHover { hovering = $0 }

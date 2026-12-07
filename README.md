@@ -24,7 +24,7 @@ Built with SwiftUI. No dependencies, no account, no sync. Everything stays on yo
 | **Windows** | [Relay-Windows-x64.zip](https://github.com/himxnshudxhiyx/relay/releases/latest/download/Relay-Windows-x64.zip) | Windows 10 or 11, 64-bit |
 | **Windows on ARM** | [Relay-Windows-arm64.zip](https://github.com/himxnshudxhiyx/relay/releases/latest/download/Relay-Windows-arm64.zip) | Windows 11 on ARM (Surface, Snapdragon) |
 
-All versions are on the [Releases](https://github.com/himxnshudxhiyx/relay/releases) page.
+Latest: **[v1.1](https://github.com/himxnshudxhiyx/relay/releases/tag/v1.1)**, the redesign with six themes. All versions are on the [Releases](https://github.com/himxnshudxhiyx/relay/releases) page.
 
 - **macOS:** open the `.dmg` and drag **Relay** to Applications. The first launch needs one extra step, since the app isn't notarized by Apple: see [below](#on-another-mac).
 - **Windows:** unzip and run `Relay.exe`; there's nothing to install. The first launch shows "Windows protected your PC": click **More info**, then **Run anyway**.
@@ -38,7 +38,7 @@ All versions are on the [Releases](https://github.com/himxnshudxhiyx/relay/relea
 - Params stay in sync with the URL's query string, in both directions.
 - Headers with common presets, plus an **Added automatically** list, so nothing sent on the wire is a surprise.
 - Bulk Edit for params, headers and variables (`key: value` per line, `//` disables a row).
-- Body: JSON (syntax highlighting, validity check, Beautify), Text, XML, Form URL-Encoded, Multipart with file uploads, Binary File.
+- Body: JSON (syntax highlighting, validity check, formatted automatically when you paste), Text, XML, Form URL-Encoded, Multipart with file uploads, Binary File.
 - Auth: Bearer, Basic, API Key (header or query). Requests and folders can **inherit** auth from their folder or collection.
 
 **Variables & environments**
@@ -57,6 +57,7 @@ All versions are on the [Releases](https://github.com/himxnshudxhiyx/relay/relea
 - Pretty/Raw JSON and XML with highlighting that keeps key order and number formatting as the server sent them. Fast on multi-megabyte bodies.
 - ⌘F search, line-wrap toggle, image preview, save to file.
 - Response headers, plus a **Sent** tab showing the final URL, headers, body and redirects.
+- Encrypted bodies (`requestData` / `encryptedKey` / `nonce` / `raw`) are sent with Relay's own key, and the reply opens on a **Decrypted** view. Mac only.
 
 **Import / export**
 - Postman collections (v2.0 and v2.1), environments and full data dumps.
@@ -64,8 +65,9 @@ All versions are on the [Releases](https://github.com/himxnshudxhiyx/relay/relea
 - Pre-request/test scripts and saved examples from Postman aren't run, but they're kept and written back on export.
 
 **Also**
-- Carbon and lime, in light, dark or system theme (⌃⌘L / ⌃⌘D). Line numbers in every code view.
-- Response below or beside the request (⌘\\).
+- Six themes, picked from the gear in the top bar: **Sand and teal** and **Paper light** for light mode; **Midnight indigo**, **Graphite ember**, **Nord frost** and **Violet night** for dark. Choose Light, Dark or System (⌃⌘L / ⌃⌘D); System switches between your two picks with the Mac's appearance. Line numbers in every code view.
+- Response beside or below the request (⌘\\, or from the gear).
+- Double-click the top bar to zoom the window, and a folder to open or close it.
 - Drag requests and folders between folders and collections.
 - History of everything you send.
 
@@ -83,7 +85,7 @@ Builds a universal `Relay.app` and copies it to `/Applications`.
 ./build.sh --dmg
 ```
 
-This writes `dist/Relay-1.0.dmg` (and a `.zip`). Copy it over, open it, and drag **Relay** to Applications.
+This writes `dist/Relay-1.1.dmg` (and a `.zip`). Copy it over, open it, and drag **Relay** to Applications.
 
 **The first launch needs one extra step.** The app is ad-hoc signed, not notarized by Apple, so macOS blocks it the first time:
 
@@ -96,13 +98,13 @@ The other Mac needs macOS 14 (Sonoma) or later. Both Apple silicon and Intel wor
 
 ### On Windows
 
-A Windows version lives in [`windows/`](windows/README.md): same features and design, built with .NET and Avalonia.
+A Windows version lives in [`windows/`](windows/README.md), built with .NET and Avalonia. It has most of the Mac app's features, but not yet the v1.1 redesign and themes or the encrypted-response view.
 
 ```bash
 windows/build.sh
 ```
 
-This writes `windows/dist/Relay-1.0.0-Windows-x64.zip` (and `-arm64`), each a single `Relay.exe`. Its data format matches the Mac app's, so a `workspace.json` can be copied between the two.
+This writes `windows/dist/Relay-1.1.0-Windows-x64.zip` (and `-arm64`), each a single `Relay.exe`. Its data format matches the Mac app's, so a `workspace.json` can be copied between the two.
 
 ## Keyboard shortcuts
 
@@ -121,7 +123,7 @@ This writes `windows/dist/Relay-1.0.0-Windows-x64.zip` (and `-arm64`), each a si
 | Copy as cURL | ⇧⌘C |
 | Copy cURL + response | ⌥⌘C |
 | Manage environments | ⌘E |
-| Switch environment | ⌃⌘1…9, ⌃⌘0 for none |
+| Switch environment | ⌃⌘1…9 |
 | Response below / beside | ⌘\\ |
 | Light / dark appearance | ⌃⌘L / ⌃⌘D |
 

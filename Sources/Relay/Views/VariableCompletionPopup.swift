@@ -229,7 +229,7 @@ private struct CompletionList: View {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(item.name)
                 .font(.code(12, .semibold))
-                .foregroundStyle(selected ? Color.primary : color)
+                .foregroundStyle(selected ? Theme.text : color)
                 .lineLimit(1)
                 .fixedSize()
             Text(displayValue(item))

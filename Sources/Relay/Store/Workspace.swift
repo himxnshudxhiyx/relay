@@ -111,7 +111,9 @@ final class Workspace {
         case .value(let file):
             collections = file.collections
             environments = file.environments
-            activeEnvironmentID = file.activeEnvironmentID
+            // There's no "No Environment" any more: always have one active when one exists.
+            activeEnvironmentID = file.environments.contains { $0.id == file.activeEnvironmentID }
+                ? file.activeEnvironmentID : file.environments.first?.id
             history = file.history
             Storage.backUpWorkspace()
         case .missing:
@@ -611,7 +613,7 @@ final class Workspace {
                              message: "Its \(environments[i].variables.count) variables will be deleted.",
                              action: "Delete Environment") else { return }
         environments.remove(at: i)
-        if activeEnvironmentID == id { activeEnvironmentID = nil }
+        if activeEnvironmentID == id { activeEnvironmentID = environments.first?.id }
     }
 
     func updateEnvironment(_ id: UUID, _ change: (inout APIEnvironment) -> Void) {

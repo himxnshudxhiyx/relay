@@ -2,14 +2,22 @@ import AppKit
 import SwiftUI
 
 struct SidebarView: View {
+    let toggleSidebar: () -> Void
     @Bindable private var ws = Workspace.shared
 
     var body: some View {
         VStack(spacing: 0) {
+            // The traffic lights sit on the left of this row.
+            HStack {
+                Spacer()
+                IconButton(symbol: "sidebar.left", help: "Hide Sidebar", size: 13, action: toggleSidebar)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 52)
+            .background(WindowDragArea())
             PillPicker(options: [(SidebarMode.collections, "Collections"), (.environments, "Environments"), (.history, "History")],
-                       selection: $ws.sidebarMode, fontSize: 13, height: 32)
-                .padding(.horizontal, 10)
-                .padding(.top, 4)
+                       selection: $ws.sidebarMode, fontSize: 13, height: 30)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 10)
             switch ws.sidebarMode {
             case .collections:  CollectionsPane()
@@ -17,8 +25,11 @@ struct SidebarView: View {
             case .history:      HistoryPane()
             }
         }
+        .animation(Motion.quick, value: ws.sidebarMode)
+        .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)
-        .background(Theme.chrome.ignoresSafeArea())
+        // Tinted, not opaque: the window's sidebar vibrancy shows through.
+        .background(Theme.sidebar.opacity(0.72).ignoresSafeArea())
         .background(ThemedDivider())
     }
 }
@@ -45,7 +56,7 @@ private struct ThemedDivider: NSViewRepresentable {
 
 /// Adds no stored properties, so swapping an NSSplitView's class to it is safe.
 private final class ThemedSplitView: NSSplitView {
-    private static let color = NSColor.dynamic(light: 0xE6E6E4, dark: 0x222222)
+    private static let color = NSColor.themed(\.line)
     override var dividerColor: NSColor { Self.color }
     // The thin style draws its own system colour and ignores `dividerColor`.
     override func drawDivider(in rect: NSRect) {
@@ -96,7 +107,9 @@ private struct CollectionsPane: View {
                     }
                 }
             } else {
-                List(selection: $ws.sidebarSelection) {
+                // No List selection: the system draws it in the Mac's accent
+                // colour. Rows draw the theme's own highlight instead.
+                List {
                     ForEach(ws.collections) { collection in
                         CollectionNode(collection: collection)
                     }
@@ -133,7 +146,9 @@ extension Workspace {
         Binding(
             get: { !self.search.isEmpty || self.expanded.contains(id) },
             set: { open in
-                if open { self.expanded.insert(id) } else { self.expanded.remove(id) }
+                withAnimation(Motion.panel) {
+                    if open { self.expanded.insert(id) } else { self.expanded.remove(id) }
+                }
             }
         )
     }
@@ -225,6 +240,7 @@ private struct CollectionRow: View {
         .padding(.leading, 3)
         .offset(y: -1)
         .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture(count: 2).onEnded { ws.expansion(collection.id).wrappedValue.toggle() })
         .dropDestination(for: String.self) { ids, _ in dropItems(ids, on: .collection(collection.id)) }
         .contextMenu {
             Button("New Request") { ws.addRequest(collectionID: collection.id) }
@@ -260,6 +276,7 @@ private struct FolderRow: View {
             }
         }
         .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture(count: 2).onEnded { ws.expansion(folder.id).wrappedValue.toggle() })
         .draggable(folder.id.uuidString)
         .dropDestination(for: String.self) { ids, _ in
             dropItems(ids, on: .folder(collection: collectionID, folder: folder.id))
@@ -287,14 +304,22 @@ private struct RequestRow: View {
         HStack(spacing: 6) {
             MethodBadge(method: request.method, size: 10)
                 .frame(width: 44, alignment: .leading)
-            RenamableText(id: request.id, name: request.name, font: .app(13))
-                .foregroundStyle(.secondary)
+            let selected = ws.sidebarSelection == request.id
+            RenamableText(id: request.id, name: request.name, font: .app(13, selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Theme.text : Theme.text.opacity(0.85))
             Spacer(minLength: 4)
             if dirty {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6).help("Unsaved changes")
             }
         }
         .contentShape(Rectangle())
+        .onTapGesture { ws.sidebarSelection = request.id }
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 7)
+                .fill(ws.sidebarSelection == request.id ? Theme.accentSoft : .clear)
+                .padding(.horizontal, 10)
+                .animation(Motion.quick, value: ws.sidebarSelection)
+        )
         .help(request.url)
         .draggable(request.id.uuidString)
         .dropDestination(for: String.self) { ids, _ in
@@ -407,7 +432,7 @@ private struct EnvironmentRow: View {
             } label: {
                 Image(systemName: active ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13))
-                    .foregroundStyle(active ? Theme.accent : Color.secondary)
+                    .foregroundStyle(active ? Theme.accent : Theme.secondaryText)
             }
             .buttonStyle(.plain)
             .help(active ? "Active. Click to turn off." : "Make active")
