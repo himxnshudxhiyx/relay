@@ -256,3 +256,30 @@ final class EnvelopeTests: XCTestCase {
         XCTAssertEqual(json["raw"], try Envelope.spki(SecKeyCopyPublicKey(rekeyed.key)!).base64EncodedString())
     }
 }
+
+final class BenchmarkTests: XCTestCase {
+    private func sample(_ i: Int, _ ms: Double, status: Int? = 200) -> BenchmarkSample {
+        BenchmarkSample(index: i, startedAt: 0, ms: ms, status: status)
+    }
+
+    func testNearestRankPercentiles() {
+        let stats = BenchmarkStats((1...100).map { sample($0, Double($0)) }.shuffled())
+        XCTAssertEqual(stats.percentile(0.5), 50)
+        XCTAssertEqual(stats.percentile(0.95), 95)
+        XCTAssertEqual(stats.percentile(0.99), 99)
+        XCTAssertEqual(stats.min, 1)
+        XCTAssertEqual(stats.max, 100)
+        XCTAssertEqual(stats.mean, 50.5)
+        XCTAssertEqual(BenchmarkStats([sample(1, 7)]).percentile(0.95), 7)
+        XCTAssertNil(BenchmarkStats([]).percentile(0.5))
+    }
+
+    func testFailuresAreKeptOutOfLatency() {
+        let samples = [sample(1, 10), sample(2, 20), sample(3, 9000, status: 500), sample(4, 5, status: nil)]
+        XCTAssertEqual(BenchmarkStats(samples).latencies, [10, 20])
+        var run = BenchmarkRun(config: BenchmarkConfig(), requestID: UUID(), name: "x", environment: nil)
+        run.samples = samples
+        XCTAssertEqual(run.failures, 2)
+        XCTAssertEqual(BenchmarkConfig().failureLimit, 10)  // 5% of 200
+    }
+}

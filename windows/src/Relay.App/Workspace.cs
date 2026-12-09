@@ -6,7 +6,7 @@ namespace Relay.App;
 
 public enum SidebarMode { Collections, Environments, History }
 public enum EditorSection { Params, Headers, Body, Auth }
-public enum ResponseSection { Body, Headers, Sent }
+public enum ResponseSection { Body, Headers, Sent, Benchmark }
 
 public abstract record ResponseState
 {
@@ -26,6 +26,14 @@ public partial class TabState : ObservableObject, IDisposable
     [ObservableProperty] private ResponseState _response = new ResponseState.Idle();
     [ObservableProperty] private EditorSection _editorSection = EditorSection.Body;
     [ObservableProperty] private ResponseSection _responseSection = ResponseSection.Body;
+    /// <summary>Replaced when a benchmark starts and when it finishes; samples arrive through BenchmarkProgress.</summary>
+    [ObservableProperty] private BenchmarkRun? _benchmark;
+    internal CancellationTokenSource? BenchmarkCancel;
+
+    /// <summary>Raised on the UI thread as each benchmark sample lands.</summary>
+    public event Action? BenchmarkProgress;
+    internal void RaiseBenchmarkProgress() => BenchmarkProgress?.Invoke();
+    internal void RefreshBenchmark() => OnPropertyChanged(nameof(Benchmark));
 
     public TabState(RequestTab model)
     {
@@ -50,7 +58,11 @@ public partial class TabState : ObservableObject, IDisposable
 
     public bool IsLoading => Response is ResponseState.Loading;
 
-    public void Dispose() => _watch.Dispose();
+    public void Dispose()
+    {
+        BenchmarkCancel?.Cancel();
+        _watch.Dispose();
+    }
 }
 
 /// <summary>
@@ -656,6 +668,122 @@ public partial class Workspace : ObservableObject
         if (tab.Response is not ResponseState.Loading loading) return;
         loading.Cancel.Cancel();
         tab.Response = new ResponseState.Idle();
+    }
+
+    // MARK: Benchmark
+
+    static string BenchmarkHistoryPath => Path.Combine(Storage.Folder, "benchmarks.json");
+
+    /// <summary>Newest first, per request id; kept between launches.</summary>
+    public Dictionary<string, List<BenchmarkRecord>> BenchmarkHistory { get; } =
+        Storage.Load<Dictionary<string, List<BenchmarkRecord>>>(BenchmarkHistoryPath).Value ?? [];
+
+    public BenchmarkRecord? LastBenchmark(Guid requestId) =>
+        BenchmarkHistory.TryGetValue(requestId.ToString(), out var list) ? list.FirstOrDefault() : null;
+
+    /// <summary>Opens the Run Benchmark sheet, or shows the run already going.</summary>
+    public Task Benchmark(TabState tab)
+    {
+        if (tab.Benchmark?.IsRunning == true)
+        {
+            tab.ResponseSection = ResponseSection.Benchmark;
+            return Task.CompletedTask;
+        }
+        return Dialogs.ShowModal(new Views.BenchmarkSheet(tab));
+    }
+
+    /// <summary>
+    /// Sends the tab's request config.Count times, config.Concurrency at a time,
+    /// after an uncounted warm-up. Samples land in tab.Benchmark as they arrive.
+    /// </summary>
+    public void RunBenchmark(TabState tab, BenchmarkConfig config)
+    {
+        StopBenchmark(tab);
+        Settings.Shared.Benchmark = config;
+        var prepared = Prepared(tab);
+        var unresolved = Variables.Names(string.Join(" ", new[] { prepared.Url }.Concat(prepared.Headers.Select(h => h.Value))));
+        if (unresolved.Count > 0)
+        {
+            Flash($"{{{{{unresolved[0]}}}}} isn't defined");
+            return;
+        }
+        var settings = new HttpSettings { Timeout = TimeSpan.FromSeconds(config.Timeout), FollowRedirects = Settings.Shared.FollowRedirects, VerifySsl = Settings.Shared.VerifySsl };
+        var run = new BenchmarkRun(config, tab.Draft.Id, tab.Draft.Name, ActiveEnvironment?.Name);
+        var cancel = tab.BenchmarkCancel = new CancellationTokenSource();
+        tab.Benchmark = run;
+        tab.ResponseSection = ResponseSection.Benchmark;
+        void OnUi(Action action) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (tab.Benchmark == run) action(); });
+
+        _ = Task.Run(async () =>
+        {
+            for (var i = 0; i < config.WarmUp && !cancel.IsCancellationRequested; i++)
+            {
+                try { await RelayHttp.SendAsync(prepared, settings, cancel.Token); } catch (Exception) { }
+            }
+            var began = DateTime.Now;
+            OnUi(() => run.MeasuredFrom = began);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var next = 0;
+            var failures = 0;
+
+            async Task Worker()
+            {
+                while (!cancel.IsCancellationRequested)
+                {
+                    var index = Interlocked.Increment(ref next);
+                    if (index > config.Count) return;
+                    var started = clock.Elapsed.TotalSeconds;
+                    BenchmarkSample sample;
+                    try
+                    {
+                        var result = await RelayHttp.SendAsync(prepared, settings, cancel.Token);
+                        sample = new BenchmarkSample(index, started, result.Duration * 1000, result.Status);
+                    }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception e)
+                    {
+                        sample = new BenchmarkSample(index, started, (clock.Elapsed.TotalSeconds - started) * 1000, null, e.Message);
+                    }
+                    if (!sample.Ok && Interlocked.Increment(ref failures) > config.FailureLimit && config.StopOnFailures)
+                    {
+                        OnUi(() => run.StopReason ??= "Stopped: more than 5% of requests failed");
+                        cancel.Cancel();
+                    }
+                    OnUi(() => { run.Samples.Add(sample); tab.RaiseBenchmarkProgress(); });
+                }
+            }
+
+            if (!cancel.IsCancellationRequested)
+                await Task.WhenAll(Enumerable.Range(0, Math.Min(config.Concurrency, config.Count)).Select(_ => Worker()));
+            OnUi(() => FinishBenchmark(tab, run));
+        });
+    }
+
+    public void StopBenchmark(TabState tab)
+    {
+        if (tab.Benchmark is not { IsRunning: true } run) return;
+        tab.BenchmarkCancel?.Cancel();
+        run.StopReason ??= "Stopped";
+        FinishBenchmark(tab, run);
+    }
+
+    void FinishBenchmark(TabState tab, BenchmarkRun run)
+    {
+        if (!run.IsRunning) return;
+        run.Finished = DateTime.Now;
+        if (run.Stats.Percentile(0.95) is { } p95)
+        {
+            var key = run.RequestId.ToString();
+            var list = BenchmarkHistory.TryGetValue(key, out var existing) ? existing : [];
+            list.Insert(0, new BenchmarkRecord { Date = run.Finished.Value, P95 = p95, Budget = run.Config.Budget, Count = run.Samples.Count });
+            BenchmarkHistory[key] = list.Take(10).ToList();
+            _ = Storage.Write(BenchmarkHistory, BenchmarkHistoryPath);
+            TreeVersion++;  // the sidebar badge
+        }
+        tab.RefreshBenchmark();  // the panel switches from Running to the results
     }
 
     // MARK: Import / export

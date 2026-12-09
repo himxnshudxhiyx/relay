@@ -353,23 +353,44 @@ class CollectionsPane : DockPanel
     Control RequestRow(ApiRequest r, Guid collectionId)
     {
         var method = UI.MethodBadge(r.Method, 10);
-        method.Width = 44;
+        method.Width = 32;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         grid.Children.Add(method);
         var name = NameView(r.Id, r.Name, 13, FontWeight.Normal, "secondary");
         Grid.SetColumn(name, 1);
         grid.Children.Add(name);
+        var trailing = UI.Row(6);
+        Grid.SetColumn(trailing, 2);
+        grid.Children.Add(trailing);
+        if (Ws.LastBenchmark(r.Id) is { } last)
+        {
+            var brush = last.WithinBudget ? Palette.Green : Palette.Amber;
+            var badge = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 1),
+                Margin = new Thickness(6, 0, 0, 0),
+                Background = Palette.Tint(brush, 0.14),
+                Child = UI.Code($"p95 {Math.Round(last.P95)}", 10, FontWeight.Medium).With(t => t.Foreground = brush),
+            };
+            ToolTip.SetTip(badge, $"Last benchmark: p95 {Math.Round(last.P95)} ms over {last.Count} requests");
+            trailing.Children.Add(badge);
+        }
         var dirty = Ws.Tabs.Any(t => t.Model.CollectionID == collectionId && t.Draft.Id == r.Id && t.IsDirty);
         if (dirty)
         {
             var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 6, Height = 6, Margin = new Thickness(6, 0, 0, 0) }.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, "Accent");
             ToolTip.SetTip(dot, "Unsaved changes");
-            Grid.SetColumn(dot, 2);
-            grid.Children.Add(dot);
+            trailing.Children.Add(dot);
         }
         ToolTip.SetTip(grid, r.Url);
         grid.ContextMenu = Menu(
             ("Open in New Tab", () => Ws.Open(r.Id, collectionId, preview: false)),
+            ("Benchmark…", () =>
+            {
+                Ws.Open(r.Id, collectionId, preview: false);
+                if (Ws.SelectedTab is { } tab) _ = Ws.Benchmark(tab);
+            }),
             ("Copy as cURL", () =>
             {
                 var tab = new TabState(new RequestTab { CollectionID = collectionId, Draft = r, Original = r });

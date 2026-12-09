@@ -42,6 +42,7 @@ static class Commands
         [
             new("Send", G(Key.Enter), OnTab(t => Ws.Send(t))),
             new("Cancel", G(Key.OemPeriod), OnTab(t => Ws.Cancel(t))),
+            new("Run Benchmark…", G(Key.B, KeyModifiers.Control | KeyModifiers.Shift), OnTab(t => Ws.Benchmark(t))),
             null,
             new("Copy as cURL", G(Key.C, KeyModifiers.Control | KeyModifiers.Shift), OnTab(t => Ws.Copy(Ws.Curl(t), "cURL"))),
             new("Copy cURL + Response", G(Key.C, KeyModifiers.Control | KeyModifiers.Alt), OnTab(async t =>

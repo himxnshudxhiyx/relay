@@ -34,6 +34,7 @@ enum ActiveSheet: Identifiable {
     case collectionSettings(UUID)
     case folderSettings(collection: UUID, folder: UUID)
     case saveRequest(tab: UUID)
+    case benchmark(tab: UUID)
 
     var id: String {
         switch self {
@@ -42,6 +43,7 @@ enum ActiveSheet: Identifiable {
         case .collectionSettings(let id):      return "collection-\(id)"
         case .folderSettings(_, let folder):   return "folder-\(folder)"
         case .saveRequest(let tab):            return "save-\(tab)"
+        case .benchmark(let tab):              return "benchmark-\(tab)"
         }
     }
 }
@@ -51,7 +53,7 @@ enum SidebarMode: String, CaseIterable {
 }
 
 enum EditorSection: String { case params, headers, body, auth }
-enum ResponseSection: String { case body, headers, request }
+enum ResponseSection: String { case body, headers, request, benchmark }
 
 enum PaneLayout: String {
     case stacked, sideBySide
@@ -90,6 +92,11 @@ final class Workspace {
     var responses: [UUID: ResponseState] = [:]
     var editorSections: [UUID: EditorSection] = [:]
     var responseSections: [UUID: ResponseSection] = [:]
+    var benchmarks: [UUID: BenchmarkRun] = [:]
+    /// Newest first, per request id; kept between launches.
+    var benchmarkHistory: [UUID: [BenchmarkRecord]] = Workspace.loadBenchmarkHistory() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(benchmarkHistory), forKey: "benchmarkHistory") }
+    }
     var sheet: ActiveSheet?
     var sidebarMode = SidebarMode.collections
     var sidebarSelection: UUID?
@@ -104,6 +111,7 @@ final class Workspace {
     @ObservationIgnored private var workspaceSaveTask: Task<Void, Never>?
     @ObservationIgnored private var sessionSaveTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var benchmarkTasks: [UUID: Task<Void, Never>] = [:]
 
     private init() {
         var seeded = false
@@ -352,6 +360,8 @@ final class Workspace {
     }
 
     private func discardResponse(_ tabID: UUID) {
+        stopBenchmark(tabID)
+        benchmarks[tabID] = nil
         responses[tabID] = nil
         editorSections[tabID] = nil
         responseSections[tabID] = nil
@@ -697,6 +707,110 @@ final class Workspace {
         guard case .loading(_, let task) = responses[tabID] else { return }
         task.cancel()
         responses[tabID] = .idle
+    }
+
+    // MARK: - Benchmark
+
+    /// Opens the Run Benchmark sheet for a tab.
+    func benchmark(_ tabID: UUID) {
+        guard !(benchmarks[tabID]?.isRunning ?? false) else {
+            responseSections[tabID] = .benchmark
+            return
+        }
+        sheet = .benchmark(tab: tabID)
+    }
+
+    /// Sends the tab's request `config.count` times, `config.concurrency` at a
+    /// time, after an uncounted warm-up. Results land in `benchmarks[tabID]`
+    /// as they arrive.
+    func runBenchmark(_ tabID: UUID, config: BenchmarkConfig) {
+        guard let tab = tab(tabID) else { return }
+        stopBenchmark(tabID)
+        BenchmarkConfig.last = config
+
+        let prepared = prepared(tab)
+        let unresolved = Variables.names(in: ([prepared.url] + prepared.headers.map(\.value)).joined(separator: " "))
+        if let name = unresolved.first {
+            flash("{{\(name)}} isn't defined")
+            return
+        }
+        var options = SendOptions.current
+        options.timeout = config.timeout
+
+        let run = BenchmarkRun(config: config, requestID: tab.draft.id, name: tab.draft.name, environment: activeEnvironment?.name)
+        let token = run.created
+        benchmarks[tabID] = run
+        responseSections[tabID] = .benchmark
+
+        benchmarkTasks[tabID] = Task { [weak self] in
+            for _ in 0..<config.warmUp where !Task.isCancelled {
+                _ = try? await HTTPClient.send(prepared, options: options)
+            }
+            let began = Date()
+            guard !Task.isCancelled, self?.benchmarks[tabID]?.created == token else { return }
+            self?.benchmarks[tabID]?.measuredFrom = began
+
+            await withTaskGroup(of: BenchmarkSample?.self) { group in
+                var next = 0
+                func startNext() {
+                    next += 1
+                    let index = next
+                    group.addTask { await Self.measure(index, prepared, options, since: began) }
+                }
+                for _ in 0..<min(config.concurrency, config.count) { startNext() }
+                for await sample in group {
+                    guard let self, let sample, !Task.isCancelled, self.benchmarks[tabID]?.created == token else { continue }
+                    self.benchmarks[tabID]?.samples.append(sample)
+                    if config.stopOnFailures, let run = self.benchmarks[tabID], run.failures > config.failureLimit {
+                        self.benchmarks[tabID]?.stopReason = "Stopped: more than 5% of requests failed"
+                        group.cancelAll()
+                        break
+                    }
+                    if next < config.count { startNext() }
+                }
+            }
+            self?.finishBenchmark(tabID, token: token)
+        }
+    }
+
+    func stopBenchmark(_ tabID: UUID) {
+        guard let task = benchmarkTasks.removeValue(forKey: tabID) else { return }
+        task.cancel()
+        if benchmarks[tabID]?.isRunning == true {
+            benchmarks[tabID]?.stopReason = "Stopped"
+            if let token = benchmarks[tabID]?.created { finishBenchmark(tabID, token: token) }
+        }
+    }
+
+    private func finishBenchmark(_ tabID: UUID, token: Date) {
+        guard var run = benchmarks[tabID], run.created == token, run.isRunning else { return }
+        run.finished = Date()
+        benchmarks[tabID] = run
+        benchmarkTasks[tabID] = nil
+        if let p95 = run.stats.percentile(0.95) {
+            let record = BenchmarkRecord(date: run.finished!, p95: p95, budget: run.config.budget, count: run.samples.count)
+            benchmarkHistory[run.requestID] = Array(([record] + (benchmarkHistory[run.requestID] ?? [])).prefix(10))
+        }
+    }
+
+    private nonisolated static func measure(_ index: Int, _ prepared: PreparedRequest, _ options: SendOptions,
+                                            since began: Date) async -> BenchmarkSample? {
+        let start = Date()
+        do {
+            let result = try await HTTPClient.send(prepared, options: options)
+            return BenchmarkSample(index: index, startedAt: start.timeIntervalSince(began),
+                                   ms: result.duration * 1000, status: result.status)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            return BenchmarkSample(index: index, startedAt: start.timeIntervalSince(began),
+                                   ms: Date().timeIntervalSince(start) * 1000, status: nil, error: error.localizedDescription)
+        }
+    }
+
+    private static func loadBenchmarkHistory() -> [UUID: [BenchmarkRecord]] {
+        UserDefaults.standard.data(forKey: "benchmarkHistory")
+            .flatMap { try? JSONDecoder().decode([UUID: [BenchmarkRecord]].self, from: $0) } ?? [:]
     }
 
     // MARK: - Import / export

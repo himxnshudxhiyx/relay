@@ -66,6 +66,7 @@ struct RootView: View {
         case .collectionSettings(let id):      CollectionSettingsSheet(collectionID: id)
         case .folderSettings(let c, let f):    FolderSettingsSheet(collectionID: c, folderID: f)
         case .saveRequest(let tab):            SaveRequestSheet(tabID: tab)
+        case .benchmark(let tab):              BenchmarkSheet(tabID: tab)
         }
     }
 }

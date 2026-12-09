@@ -23,6 +23,8 @@ public partial class Settings : ObservableObject
     /// <summary>The request editor height you dragged to; 0 means the default (a fifth of the screen).</summary>
     [ObservableProperty] private double _editorHeight;
     [ObservableProperty] private double _sidebarWidth = 280;
+    /// <summary>The last Run Benchmark options.</summary>
+    [ObservableProperty] private BenchmarkConfig _benchmark = new();
 
     static Settings Load()
     {

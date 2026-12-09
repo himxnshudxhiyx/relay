@@ -303,11 +303,21 @@ private struct RequestRow: View {
         let dirty = ws.tabs.contains { $0.collectionID == collectionID && $0.draft.id == request.id && $0.isDirty }
         HStack(spacing: 6) {
             MethodBadge(method: request.method, size: 10)
-                .frame(width: 44, alignment: .leading)
+                .frame(width: 32, alignment: .leading)
             let selected = ws.sidebarSelection == request.id
             RenamableText(id: request.id, name: request.name, font: .app(13, selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Theme.text : Theme.text.opacity(0.85))
             Spacer(minLength: 4)
+            if let last = ws.benchmarkHistory[request.id]?.first {
+                let color = last.withinBudget ? Theme.green : Theme.amber
+                Text("p95 \(Int(last.p95.rounded()))")
+                    .font(.code(10, .medium))
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(color.opacity(0.14)))
+                    .help("Last benchmark: p95 \(Int(last.p95.rounded())) ms over \(last.count) requests")
+            }
             if dirty {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6).help("Unsaved changes")
             }
@@ -327,6 +337,10 @@ private struct RequestRow: View {
         }
         .contextMenu {
             Button("Open in New Tab") { ws.open(requestID: request.id, in: collectionID, preview: false) }
+            Button("Benchmark…") {
+                ws.open(requestID: request.id, in: collectionID, preview: false)
+                if let id = ws.selectedTabID { ws.benchmark(id) }
+            }
             Button("Copy as cURL") {
                 let tab = RequestTab(collectionID: collectionID, draft: request, original: request)
                 ws.copy(ws.curl(for: tab), "cURL")

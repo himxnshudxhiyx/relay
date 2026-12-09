@@ -326,7 +326,24 @@ public class RequestView : UserControl
             send.Width = 96;
             send.Height = 40;
             send.Foreground = UI.Res("OnAccent");
-            _send.Content = send;
+            send.CornerRadius = new CornerRadius(8, 0, 0, 8);
+            var more = UI.Button(new Icon { Kind = "chevron-down", Size = 11, Thickness = 2 }, "primary", tip: "More: Run Benchmark (Ctrl+Shift+B)");
+            more.Width = 32;
+            more.Height = 40;
+            more.Padding = new Thickness(0);
+            more.Foreground = UI.Res("OnAccent");
+            more.CornerRadius = new CornerRadius(0, 8, 8, 0);
+            more.Flyout = new MenuFlyout
+            {
+                Placement = PlacementMode.BottomEdgeAlignedRight,
+                Items =
+                {
+                    new MenuItem { Header = "Send", InputGesture = new KeyGesture(Key.Enter, KeyModifiers.Control), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => Ws.Send(_tab)) },
+                    new Separator(),
+                    new MenuItem { Header = "Run Benchmark…", InputGesture = new KeyGesture(Key.B, KeyModifiers.Control | KeyModifiers.Shift), Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => Ws.Benchmark(_tab)) },
+                },
+            };
+            _send.Content = UI.Row(1, send, more);
         }
         RefreshHints();
         if (_sectionTabs != null) _sectionTabs.Content = SectionTabs();

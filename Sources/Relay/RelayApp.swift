@@ -55,6 +55,8 @@ struct RelayCommands: Commands {
                 .keyboardShortcut(.return)
             Button("Cancel") { if let id = ws.selectedTabID { ws.cancel(id) } }
                 .keyboardShortcut(".")
+            Button("Run Benchmark…") { if let id = ws.selectedTabID { ws.benchmark(id) } }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
             Button("Copy as cURL") {
                 if let tab = ws.selectedTab { ws.copy(ws.curl(for: tab), "cURL") }

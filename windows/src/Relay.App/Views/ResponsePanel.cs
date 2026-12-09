@@ -34,7 +34,7 @@ public class ResponsePanel : UserControl
 
     void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TabState.Response) or nameof(TabState.ResponseSection))
+        if (e.PropertyName is nameof(TabState.Response) or nameof(TabState.ResponseSection) or nameof(TabState.Benchmark))
         {
 #if DEBUG
             _previewing |= DevSetup.Preview;
@@ -47,7 +47,28 @@ public class ResponsePanel : UserControl
 
     void Build()
     {
-        Content = _tab.Response switch
+        // No single response yet, but a benchmark: Response and Benchmark tabs over whichever is picked.
+        if (_tab.Benchmark != null && _tab.Response is not ResponseState.Done)
+        {
+            var section = _tab.ResponseSection == ResponseSection.Benchmark ? ResponseSection.Benchmark : ResponseSection.Body;
+            var tabs = UI.UnderlineTabs([(ResponseSection.Body, "Response", (string?)null), (ResponseSection.Benchmark, "Benchmark", null)],
+                section, s => _tab.ResponseSection = s);
+            tabs.Margin = new Thickness(20, 0);
+            Content = new DockPanel
+            {
+                Children =
+                {
+                    new StackPanel { Children = { tabs.Bind(BackgroundProperty, "Chrome"), UI.Hairline() }, [DockPanel.DockProperty] = Dock.Top },
+                    section == ResponseSection.Benchmark ? new BenchmarkView(_tab) : State(),
+                },
+            };
+            return;
+        }
+        Content = State();
+    }
+
+    Control State() =>
+        _tab.Response switch
         {
             ResponseState.Loading loading => Loading(loading.Started),
             ResponseState.Failed failed => UI.EmptyState("warning", "Couldn't get a response", failed.Message,
@@ -56,7 +77,6 @@ public class ResponsePanel : UserControl
             _ => UI.EmptyState("send", "No response yet", "Send the request and the response shows up here.",
                 UI.Row(4, UI.KeyHint("Ctrl"), UI.KeyHint("Enter"))),
         };
-    }
 
     Control Loading(DateTime started)
     {
@@ -81,9 +101,14 @@ public class ResponsePanel : UserControl
             (ResponseSection.Body, "Response", null),
             (ResponseSection.Headers, "Headers", $"{result.Headers.Count}"),
             (ResponseSection.Sent, "Sent", (string?)null),
+            .. (_tab.Benchmark != null ? [(ResponseSection.Benchmark, "Benchmark", (string?)null)] : Array.Empty<(ResponseSection, string, string?)>()),
         ], _tab.ResponseSection, s => _tab.ResponseSection = s);
 
-        var summary = UI.Row(12,
+        // The single send's copy actions don't belong to a benchmark.
+        var summary = _tab.ResponseSection == ResponseSection.Benchmark
+            ? UI.Row(0, UI.Code($"Last single send · {result.Status} {HttpStatus.Phrase(result.Status)} · {Format.Duration(result.Duration)}", 11.5)
+                .With(t => { t.Classes.Add("secondary"); t.TextTrimming = TextTrimming.CharacterEllipsis; }))
+            : UI.Row(12,
             UI.StatusPill(result.Status),
             UI.Code(Format.Duration(result.Duration), 12).With(t =>
             {
@@ -107,6 +132,7 @@ public class ResponsePanel : UserControl
         {
             ResponseSection.Headers => new ScrollViewer { Content = HeaderRows(result.Headers) },
             ResponseSection.Sent => Sent(result),
+            ResponseSection.Benchmark when _tab.Benchmark != null => new BenchmarkView(_tab),
             _ => BodyView(result),
         };
         return new DockPanel

@@ -9,6 +9,50 @@ struct ResponsePanel: View {
 
     var body: some View {
         Group {
+            if ws.benchmarks[tabID] != nil, !isDone {
+                withBenchmarkTab
+            } else {
+                stateView
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.panel)
+        // Cross-fade between empty, loading, error and the response.
+        .animation(.easeOut(duration: 0.18), value: stage)
+    }
+
+    private var isDone: Bool {
+        if case .done = ws.responses[tabID] { return true }
+        return false
+    }
+
+    /// No single response yet, but a benchmark: Response and Benchmark tabs
+    /// over whichever is picked.
+    private var withBenchmarkTab: some View {
+        let section = Binding(
+            get: { ws.responseSections[tabID] == .benchmark ? ResponseSection.benchmark : .body },
+            set: { ws.responseSections[tabID] = $0 }
+        )
+        return VStack(spacing: 0) {
+            HStack {
+                UnderlineTabs(items: [
+                    TabItem(id: ResponseSection.body, title: "Response"),
+                    TabItem(id: .benchmark, title: "Benchmark", badge: ws.benchmarks[tabID]?.progressBadge),
+                ], selection: section)
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .background(Theme.surface)
+            Rectangle().fill(Theme.line).frame(height: 1)
+            if section.wrappedValue == .benchmark {
+                BenchmarkPanel(tabID: tabID)
+            } else {
+                stateView
+            }
+        }
+    }
+
+    @ViewBuilder private var stateView: some View {
             switch ws.responses[tabID] ?? .idle {
             case .idle:
                 EmptyState(symbol: "paperplane", title: "No response yet",
@@ -28,11 +72,6 @@ struct ResponsePanel: View {
             case .done(let result):
                 ResponseContent(tabID: tabID, result: result)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.panel)
-        // Cross-fade between empty, loading, error and the response.
-        .animation(.easeOut(duration: 0.18), value: stage)
     }
 
     private var stage: Int {
@@ -105,11 +144,27 @@ private struct ResponseContent: View {
                     TabItem(id: ResponseSection.body, title: "Response"),
                     TabItem(id: .headers, title: "Headers", badge: "\(result.headers.count)"),
                     TabItem(id: .request, title: "Sent"),
-                ], selection: section)
+                ] + (ws.benchmarks[tabID].map { [TabItem(id: .benchmark, title: "Benchmark", badge: $0.progressBadge)] } ?? []),
+                selection: section)
                 Spacer(minLength: 8)
-                ViewThatFits(in: .horizontal) {
-                    summary(compact: false, copy: !copyInBodyRow)
-                    summary(compact: true, copy: !copyInBodyRow)
+                Group {
+                    if section.wrappedValue == .benchmark {
+                        // The single send's copy actions don't belong to a benchmark.
+                        let last = "\(result.status) \(result.statusText) · \(Format.duration(result.duration))"
+                        ViewThatFits(in: .horizontal) {
+                            Text("Last single send · " + last).fixedSize()
+                            Text(last).fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                        .font(.code(11.5))
+                        .foregroundStyle(.secondary)
+                        .help("The last time this request was sent on its own")
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            summary(compact: false, copy: !copyInBodyRow)
+                            summary(compact: true, copy: !copyInBodyRow)
+                        }
+                    }
                 }
                 .padding(.bottom, 7)
             }
@@ -121,6 +176,7 @@ private struct ResponseContent: View {
             case .body:    bodyView
             case .headers: ScrollView { HeaderRows(headers: result.headers) }
             case .request: SentRequestView(result: result)
+            case .benchmark: BenchmarkPanel(tabID: tabID)
             }
         }
         .animation(Motion.quick, value: section.wrappedValue)

@@ -217,15 +217,7 @@ struct URLBar: View {
                 .buttonStyle(SecondaryButtonStyle(height: 40))
                 .help("Cancel (⌘.)")
             } else {
-                Button { ws.send(tabID) } label: {
-                    HStack(spacing: 7) {
-                        Text("Send").font(.app(14, .bold))
-                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
-                    }
-                    .frame(width: 76)
-                }
-                .buttonStyle(PrimaryButtonStyle(height: 40))
-                .help("Send (⌘↩)")
+                SendButton(tabID: tabID)
             }
         }
     }
@@ -401,5 +393,48 @@ private struct VariableHints: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+}
+
+/// Send, with a menu on the arrow for Run Benchmark.
+private struct SendButton: View {
+    let tabID: UUID
+    private let ws = Workspace.shared
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { ws.send(tabID) } label: {
+                HStack(spacing: 7) {
+                    Text("Send").font(.app(14, .bold))
+                    Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .frame(height: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Send (⌘↩)")
+
+            Rectangle().fill(Theme.onAccent.opacity(0.25)).frame(width: 1, height: 22)
+
+            Menu {
+                Button("Send") { ws.send(tabID) }
+                Divider()
+                Button("Run Benchmark…") { ws.benchmark(tabID) }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 30, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More: Run Benchmark (⇧⌘B)")
+        }
+        .foregroundStyle(Theme.onAccent)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accentFill))
     }
 }

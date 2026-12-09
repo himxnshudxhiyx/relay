@@ -34,6 +34,27 @@ static class DevSetup
                     t.Draft.Body.Mode = BodyMode.Json;
                     t.Draft.Body.Raw = s[5..];
                     break;
+                case var s when s.StartsWith("benchmark=") && ws.SelectedTab is { } bt:
+                    // Run a real benchmark against a local test server; "benchmark=running" stops mid-run.
+                    var running = s[10..] == "running";
+                    ws.RunBenchmark(bt, new BenchmarkConfig { Count = 120, WarmUp = 3, Budget = 120, Concurrency = running ? 1 : 5 });
+                    if (running) { await Task.Delay(2500); break; }
+                    for (var i = 0; i < 300 && bt.Benchmark?.IsRunning == true; i++) await Task.Delay(100);
+                    break;
+                case "panel":
+                    // Renders the whole Benchmark panel, below the fold included, to panel.png.
+                    await Task.Delay(800);
+                    if (Dialogs.Owner!.GetVisualDescendants().OfType<Views.BenchmarkView>().FirstOrDefault()?
+                            .GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault()?.Content is Control stack
+                        && Environment.GetEnvironmentVariable("RELAY_SNAPSHOT") is { } folder)
+                    {
+                        Directory.CreateDirectory(folder);
+                        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                            new Avalonia.PixelSize((int)stack.Bounds.Width * 2, (int)stack.Bounds.Height * 2), new Avalonia.Vector(192, 192));
+                        bitmap.Render(stack);
+                        bitmap.Save(Path.Combine(folder, "panel.png"));
+                    }
+                    break;
                 case "new":
                     ws.NewTab();
                     break;
@@ -67,6 +88,7 @@ static class DevSetup
                         "environments" => new Views.EnvironmentsSheet(ws.ActiveEnvironmentID),
                         "settings" => new Views.AppSettingsSheet(),
                         "collection" => new Views.SettingsSheet(ws.Collections[0].Id, null),
+                        "benchmark" => new Views.BenchmarkSheet(ws.SelectedTab!),
                         _ => new Views.SaveRequestSheet(ws.SelectedTab!),
                     };
                     Sheet = sheet;

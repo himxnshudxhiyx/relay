@@ -47,6 +47,9 @@ public class Icon : UserControl
         ["check"] = "M 3,8.5 L 6.5,12 L 13,4.5",
         ["circle"] = "M 8,2 A 6,6 0 1 0 8.01,2 Z",
         ["dot"] = "M 8,5 A 3,3 0 1 0 8.01,5 Z",
+        ["chart"] = "M 2,2 V 14 H 14 M 4.5,11 L 7.5,7.5 L 9.5,9.5 L 13.5,4.5",
+        ["rerun"] = "M 13,8 A 5,5 0 1 1 11.5,4.5 M 12,1.75 V 4.75 H 9",
+        ["stop"] = "M 4,4 H 12 V 12 H 4 Z",
     };
 
     public static readonly StyledProperty<string> KindProperty = AvaloniaProperty.Register<Icon, string>(nameof(Kind), "");
