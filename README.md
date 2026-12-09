@@ -59,6 +59,12 @@ Latest: **[v1.1](https://github.com/himxnshudxhiyx/relay/releases/tag/v1.1)**, t
 - Response headers, plus a **Sent** tab showing the final URL, headers, body and redirects.
 - Encrypted bodies (`requestData` / `encryptedKey` / `nonce` / `raw`) are sent with Relay's own key, and the reply opens on a **Decrypted** view. Mac only.
 
+**Benchmark**
+- Send a request many times and see how fast it really is: p50, p90, p95, p99, min, max and average. Open it from the ▾ next to Send, ⇧⌘B, or a request's right-click menu.
+- Choose how many requests (50 to 500, or any number), how many run at once, a warm-up that isn't counted, a timeout and a p95 budget. It can stop early if more than 5% fail.
+- Watch live progress, then get a latency histogram, every request in order with spikes above p95 highlighted, the slowest requests and p95 across your last 10 runs. Failures are counted separately and kept out of the latency numbers.
+- Copy the results as a table (pastes into a spreadsheet) or export every request as CSV. The sidebar shows each request's last p95, green within budget and amber over it.
+
 **Import / export**
 - Postman collections (v2.0 and v2.1), environments and full data dumps.
 - Export any collection or environment as Postman v2.1 JSON, or everything as one backup file.
@@ -98,7 +104,7 @@ The other Mac needs macOS 14 (Sonoma) or later. Both Apple silicon and Intel wor
 
 ### On Windows
 
-A Windows version lives in [`windows/`](windows/README.md), built with .NET and Avalonia. It has most of the Mac app's features, but not yet the v1.1 redesign and themes or the encrypted-response view.
+A Windows version lives in [`windows/`](windows/README.md), built with .NET and Avalonia. It has most of the Mac app's features, Benchmark included (Ctrl+Shift+B), but not yet the v1.1 redesign and themes or the encrypted-response view.
 
 ```bash
 windows/build.sh
@@ -122,6 +128,7 @@ This writes `windows/dist/Relay-1.1.0-Windows-x64.zip` (and `-arm64`), each a si
 | Paste cURL | ⇧⌘I |
 | Copy as cURL | ⇧⌘C |
 | Copy cURL + response | ⌥⌘C |
+| Run benchmark | ⇧⌘B |
 | Manage environments | ⌘E |
 | Switch environment | ⌃⌘1…9 |
 | Response below / beside | ⌘\\ |
@@ -134,6 +141,8 @@ Everything is saved as you go, in `~/Library/Application Support/Relay/`:
 - `workspace.json`: collections, environments and history.
 - `session.json`: open tabs, including unsaved edits.
 - `workspace.backup.json`: a copy of the workspace from the last launch.
+
+Benchmark settings and the last 10 results per request are kept in the app's preferences (`com.himanshu.relay`).
 
 If a file ever can't be read, it's moved aside (`*.unreadable-<time>.json`) rather than overwritten. Values, including secrets, are stored as plain JSON; secret masking only hides them on screen.
 

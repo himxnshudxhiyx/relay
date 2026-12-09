@@ -32,7 +32,8 @@ Saved as you go in `%APPDATA%\Relay\`: the same `workspace.json`,
 `session.json` and `workspace.backup.json` as the Mac app, in the same format.
 Copy `workspace.json` between a Mac (`~/Library/Application Support/Relay/`)
 and a PC to move collections, environments and history across. Preferences
-are in `settings.json`.
+are in `settings.json`, and the last 10 benchmark results per request in
+`benchmarks.json`.
 
 ## Layout
 
