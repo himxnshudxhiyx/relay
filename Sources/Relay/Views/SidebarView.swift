@@ -59,9 +59,17 @@ private final class ThemedSplitView: NSSplitView {
     private static let color = NSColor.themed(\.line)
     override var dividerColor: NSColor { Self.color }
     // The thin style draws its own system colour and ignores `dividerColor`.
+    // Resolved against this view's appearance: the drawing appearance here can
+    // be the default light one, which drew a light theme's line in dark mode.
     override func drawDivider(in rect: NSRect) {
-        Self.color.setFill()
-        rect.fill()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            Self.color.setFill()
+            rect.fill()
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 
